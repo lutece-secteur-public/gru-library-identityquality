@@ -57,85 +57,47 @@
                     </ul>
                 </p>
             </subsection>
-            <subsection name="Configuration using Spring context">
+            <subsection name="Configuration with a CDI producer">
                 <p>
-                    First, define the bean for the HTTP transport you want to use:
-                    <ul>
-                        <li>set the property for the URL of the Identity Store quality service end point</li>
-                        <li>set other properties if using the HTTP transport <code>HttpApiManagerAccessTransport</code></li>
-                    </ul>
-                </p>
-                <p>
-                    Then, define the bean for the rest transport <code>IdentityQualityTransportRest</code>:
-                    <ul>
-                        <li>as a constructor argument, refer to the bean for HTTP transport</li>
-                    </ul>
-                </p>
-                <p>
-                    Then, define the bean for the service <code>IdentityQualityService</code>:
-                    <ul>
-                        <li>as a constructor argument, refer to the bean for rest transport</li>
-                    </ul>
-                </p>
-                <p>
-                    Here is an example of Spring configuration with the HTTP transport <code>HttpAccessTransport</code>:
+                    The plugin that uses the library declares a CDI producer for <code>IdentityQualityService</code>: it creates the HTTP transport
+                    (<code>HttpAccessTransport</code>, or <code>HttpApiManagerAccessTransport</code> with its access manager properties), wraps it in
+                    <code>IdentityQualityTransportRest</code> and gives it to the service. The values are read from the plugin properties with
+                    <code>@ConfigProperty</code>. Here is an example with the HTTP transport <code>HttpApiManagerAccessTransport</code>:
                     <div class="source">
                         <pre>
-                            &lt;!-- library identitystore --&gt;
-                            &lt;!-- IHttpTransportProvider declarations --&gt;
-                            &lt;bean id="identitystore.httpAccessTransport" class="fr.paris.lutece.plugins.identityquality.v3.web.rs.service.HttpAccessTransport" &gt;
-                            &lt;property name="apiEndPointUrl"&gt;
-                            &lt;value&gt;${myplugin.identitystore.apiEndPointUrl}&lt;/value&gt;
-                            &lt;/property&gt;
-                            &lt;/bean&gt;
-
-                            &lt;bean id="identity.restTransport.httpAccess" class="fr.paris.lutece.plugins.identityquality.v3.web.rs.service.IdentityQualityTransportRest"&gt;
-                            &lt;constructor-arg ref="identitystore.httpAccessTransport"/&gt;
-                            &lt;/bean&gt;
-
-                            &lt;!-- IdentityService impl --&gt;
-                            &lt;bean id="identity.identityService" class="fr.paris.lutece.plugins.identityquality.v3.web.service.IdentityQualityService"&gt;
-                            &lt;constructor-arg ref="identity.restTransport.httpAccess"/&gt;
-                            &lt;/bean&gt;
-                        </pre>
-                    </div>
-                </p>
-                <p>
-                    Here is an example of Spring configuration with the HTTP transport <code>HttpApiManagerAccessTransport</code>:
-                    <div class="source">
-                        <pre>
-                            &lt;!-- library identitystore --&gt;
-                            &lt;!-- IHttpTransportProvider declarations --&gt;
-                            &lt;bean id="identitystore.httpAccessTransport" class="fr.paris.lutece.plugins.identityquality.v3.web.rs.service.HttpApiManagerAccessTransport"&gt;
-                            &lt;property name="apiEndPointUrl"&gt;
-                            &lt;value&gt;${myplugin.identitystore.ApiEndPointUrl}&lt;/value&gt;
-                            &lt;/property&gt;
-                            &lt;property name="accessManagerEndPointUrl"&gt;
-                            &lt;value&gt;${myplugin.identitystore.accessManagerEndPointUrl}&lt;/value&gt;
-                            &lt;/property&gt;
-                            &lt;property name="accessManagerCredentials"&gt;
-                            &lt;value&gt;${myplugin.identitystore.accessManagerCredentials}&lt;/value&gt;
-                            &lt;/property&gt;
-                            &lt;/bean&gt;
-
-                            &lt;bean id="identity.restTransport.httpAccess" class="fr.paris.lutece.plugins.identityquality.v3.web.rs.service.IdentityQualityTransportRest"&gt;
-                            &lt;constructor-arg ref="identitystore.httpAccessTransport"/&gt;
-                            &lt;/bean&gt;
-
-                            &lt;!-- IdentityService impl --&gt;
-                            &lt;bean id="identity.identityService" class="fr.paris.lutece.plugins.identityquality.v3.web.service.IdentityQualityService"&gt;
-                            &lt;constructor-arg ref="identity.restTransport.httpAccess"/&gt;
-                            &lt;/bean&gt;
-                        </pre>
-                    </div>
-                </p>
-                <p>
-                    You can finally access your bean in the java code as follows:
-                    <div class="source">
-                        <pre>
-                            import fr.paris.lutece.plugins.identityquality.v3.web.service.IdentityQualityService;
+                            import jakarta.enterprise.context.ApplicationScoped;
+                            import jakarta.enterprise.inject.Produces;
+                            import jakarta.inject.Named;
+                            import org.eclipse.microprofile.config.inject.ConfigProperty;
                             ...
-                            private final IdentityQualityService _serviceQuality = SpringContextService.getBean( "identity.identityService" );
+                            @ApplicationScoped
+                            public class IdentityQualityServiceProducer
+                            {
+                                @Produces
+                                @ApplicationScoped
+                                @Named( "myplugin.identityQualityService" )
+                                public IdentityQualityService produce(
+                                        @ConfigProperty( name = "myplugin.identitystore.apiEndPointUrl" ) String strApiEndPointUrl,
+                                        @ConfigProperty( name = "myplugin.identitystore.accessManagerEndPointUrl" ) String strAccessManagerEndPointUrl,
+                                        @ConfigProperty( name = "myplugin.identitystore.accessManagerCredentials" ) String strAccessManagerCredentials )
+                                {
+                                    final HttpApiManagerAccessTransport httpTransport = new HttpApiManagerAccessTransport( );
+                                    httpTransport.setApiEndPointUrl( strApiEndPointUrl );
+                                    httpTransport.setAccessManagerEndPointUrl( strAccessManagerEndPointUrl );
+                                    httpTransport.setAccessManagerCredentials( strAccessManagerCredentials );
+                                    return new IdentityQualityService( new IdentityQualityTransportRest( httpTransport ) );
+                                }
+                            }
+                        </pre>
+                    </div>
+                </p>
+                <p>
+                    The service is then injected where it is needed:
+                    <div class="source">
+                        <pre>
+                            @Inject
+                            @Named( "myplugin.identityQualityService" )
+                            private IdentityQualityService _serviceQuality;
                         </pre>
                     </div>
                 </p>
