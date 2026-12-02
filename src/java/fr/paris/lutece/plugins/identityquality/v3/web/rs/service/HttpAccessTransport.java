@@ -38,10 +38,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.ws.rs.core.HttpHeaders;
-import javax.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.hc.core5.net.URIBuilder;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -54,7 +56,6 @@ import fr.paris.lutece.plugins.identitystore.v3.web.rs.dto.common.ResponseDto;
 import fr.paris.lutece.plugins.identitystore.v3.web.rs.dto.error.ErrorResponse;
 import fr.paris.lutece.plugins.identitystore.v3.web.rs.util.Constants;
 import fr.paris.lutece.plugins.identitystore.web.exception.IdentityStoreException;
-import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 
 /**
@@ -62,6 +63,8 @@ import fr.paris.lutece.util.httpaccess.HttpAccess;
  */
 public class HttpAccessTransport implements IHttpTransportProvider
 {
+    private static final Logger _logger = LogManager.getLogger( "lutece.application" );
+
     protected HttpAccess _httpClient;
     protected String _strEndPoint;
 
@@ -294,7 +297,7 @@ public class HttpAccessTransport implements IHttpTransportProvider
     protected void handleException( Exception e ) throws IdentityStoreException
     {
         String strError = "LibraryIdentityStore - Error HttpAccessTransport :";
-        AppLogService.error( strError + e.getMessage( ), e );
+        _logger.error( "{}{}", strError, e.getMessage( ), e );
 
         throw new IdentityStoreException( strError, e );
     }
@@ -345,7 +348,7 @@ public class HttpAccessTransport implements IHttpTransportProvider
      * @return the desired {@link ResponseDto} subclass instance
      */
     private <T extends ResponseDto> T mapJson( final ObjectMapper mapper, final String jsonStr, final Class<T> responseClass )
-            throws JsonProcessingException, InstantiationException, IllegalAccessException
+            throws JsonProcessingException, ReflectiveOperationException
     {
         T response = null;
         try
@@ -359,7 +362,7 @@ public class HttpAccessTransport implements IHttpTransportProvider
             if ( er != null )
             {
                 // If it is an error response, we need to convert it to the desired response class
-                response = responseClass.newInstance( );
+                response = responseClass.getDeclaredConstructor( ).newInstance( );
                 response.setStatus( er.getStatus( ) );
             }
         }
@@ -378,7 +381,7 @@ public class HttpAccessTransport implements IHttpTransportProvider
      * @return a {@link List} of the desired {@link ResponseDto} subclass instances
      */
     private <T extends ResponseDto> List<T> mapJsonList( final ObjectMapper mapper, final String jsonStr, final Class<T> responseClass )
-            throws JsonProcessingException, InstantiationException, IllegalAccessException
+            throws JsonProcessingException, ReflectiveOperationException
     {
         List<T> responseList = new ArrayList<>( );
         JavaType responseListClassType = mapper.getTypeFactory( ).constructCollectionType( List.class, responseClass );
@@ -398,7 +401,7 @@ public class HttpAccessTransport implements IHttpTransportProvider
                     // If it is an error responseList, we need to convert it to the desired responseList class
                     for ( final ErrorResponse er : errorResponseList )
                     {
-                        final T response = responseClass.newInstance( );
+                        final T response = responseClass.getDeclaredConstructor( ).newInstance( );
                         response.setStatus( er.getStatus( ) );
                         responseList.add( response );
                     }
@@ -411,7 +414,7 @@ public class HttpAccessTransport implements IHttpTransportProvider
                 if ( er != null )
                 {
                     // If it is an error responseList, we need to convert it to the desired responseList class
-                    final T response = responseClass.newInstance( );
+                    final T response = responseClass.getDeclaredConstructor( ).newInstance( );
                     response.setStatus( er.getStatus( ) );
                     responseList.add( response );
                 }
